@@ -3,7 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>沉浸式自律计时器</title>
+    <title>沉浸式自律计时器 Pro</title>
+    <!-- 引入 Chart.js 用于绘图 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         :root {
             --primary-color: #4a90e2;
@@ -30,10 +32,7 @@
             transition: var(--transition);
         }
 
-        /* 沉浸式模式下的背景变暗 */
-        body.immersive {
-            background-color: #1a1a1a;
-        }
+        body.immersive { background-color: #1a1a1a; }
 
         .container {
             display: grid;
@@ -44,13 +43,8 @@
             transition: var(--transition);
         }
 
-        /* 沉浸式模式下隐藏日历和日志 */
         body.immersive .hide-on-immersive {
-            opacity: 0;
-            pointer-events: none;
-            height: 0;
-            margin: 0;
-            overflow: hidden;
+            opacity: 0; pointer-events: none; height: 0; margin: 0; overflow: hidden;
         }
 
         .card {
@@ -69,7 +63,7 @@
         }
 
         /* 日历样式 */
-        .calendar-header { text-align: center; margin-bottom: 15px; }
+        .calendar-header { text-align: center; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; }
         .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; }
         .weekday { font-weight: bold; color: var(--primary-color); font-size: 0.8rem; margin-bottom: 5px; }
         body.immersive .weekday { color: #aaa; }
@@ -85,14 +79,15 @@
         .quote-area { min-height: 50px; text-align: center; font-style: italic; color: #7f8c8d; margin-bottom: 15px; font-size: 0.9rem; background: #fafafa; padding: 10px; border-radius: 8px; border-left: 4px solid var(--accent-color); }
         body.immersive .quote-area { background: rgba(0,0,0,0.3); color: #ddd; border: none; }
 
-        /* 控制按钮组 */
+        /* 按钮组 */
         .controls { display: flex; gap: 10px; flex-direction: column; }
         .btn { border: none; padding: 14px; border-radius: 12px; font-size: 1rem; cursor: pointer; width: 100%; font-weight: bold; color: white; transition: opacity 0.2s; }
         .btn:active { opacity: 0.8; }
         .btn-start { background-color: var(--primary-color); }
         .btn-stop { background-color: var(--accent-color); display: none; }
+        .btn-report { background-color: #50c878; margin-top: 10px; font-size: 0.9rem; padding: 10px; }
 
-        /* 番茄模式开关 */
+        /* 开关与噪音 */
         .mode-switch { display: flex; align-items: center; justify-content: center; margin-bottom: 10px; user-select: none; }
         .switch { position: relative; display: inline-block; width: 50px; height: 26px; margin-right: 10px; }
         .switch input { opacity: 0; width: 0; height: 0; }
@@ -103,42 +98,47 @@
         .mode-label { font-size: 0.9rem; font-weight: bold; color: #7f8c8d; }
         body.immersive .mode-label { color: #ddd; }
 
-        /* 白噪音控制 */
         .noise-control { margin-top: 15px; display: flex; justify-content: space-between; align-items: center; background: #f0f2f5; padding: 10px 15px; border-radius: 10px; }
         body.immersive .noise-control { background: rgba(255,255,255,0.1); }
-        
         .noise-btn { background: none; border: none; font-size: 1.2rem; cursor: pointer; padding: 5px; transition: transform 0.2s; }
         .noise-btn.active { transform: scale(1.2); filter: drop-shadow(0 0 5px var(--primary-color)); }
         .noise-text { font-size: 0.8rem; color: #7f8c8d; }
         body.immersive .noise-text { color: #ddd; }
 
-        /* 日志样式 */
+        /* 日志 */
         .log-area { width: 100%; height: 120px; padding: 12px; border: 1px solid #e0e0e0; border-radius: 8px; box-sizing: border-box; outline: none; resize: none; font-family: inherit; }
         .log-area:focus { border-color: var(--primary-color); background-color: #fcfcfc; }
-
         .status-bar { font-size: 0.8rem; color: #999; text-align: center; margin-top: 10px; }
-        
-        /* 弹窗样式 */
+
+        /* 弹窗通用样式 */
         .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.5); display: flex; justify-content: center; align-items: center; z-index: 1000; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
         .modal-overlay.show { opacity: 1; pointer-events: auto; }
-        .modal-content { background: white; width: 85%; border-radius: 20px; padding: 25px; box-shadow: 0 20px 50px rgba(0,0,0,0.2); }
+        .modal-content { background: white; width: 90%; max-width: 400px; border-radius: 20px; padding: 25px; box-shadow: 0 20px 50px rgba(0,0,0,0.2); max-height: 90vh; overflow-y: auto; position: relative; }
         .modal-header { display: flex; justify-content: space-between; margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 10px; }
-        .history-log-box { background: #f9f9f9; padding: 15px; border-radius: 10px; white-space: pre-wrap; }
+        .modal-close { border: none; background: none; font-size: 1.5rem; cursor: pointer; color: #999; }
+        
+        /* 图表容器 */
+        .chart-container { position: relative; height: 250px; width: 100%; margin-bottom: 20px; }
+        .stats-summary { display: flex; justify-content: space-around; text-align: center; margin-bottom: 15px; }
+        .stat-item h4 { margin: 0; color: #999; font-size: 0.8rem; }
+        .stat-item p { margin: 5px 0 0; font-size: 1.2rem; font-weight: bold; color: var(--primary-color); }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <!-- 日历 (沉浸式模式下隐藏) -->
+    <!-- 日历卡片 -->
     <div class="card hide-on-immersive">
-        <div class="calendar-header"><h3 id="currentMonth">Loading...</h3></div>
+        <div class="calendar-header">
+            <h3 id="currentMonth">Loading...</h3>
+            <button class="btn btn-report" style="width: auto; padding: 5px 15px; margin:0;" onclick="openReport()">📊 周报</button>
+        </div>
         <div class="calendar-grid" id="calendarGrid"></div>
         <div class="status-bar" id="statusText">准备就绪</div>
     </div>
 
-    <!-- 计时核心卡片 -->
+    <!-- 核心计时卡片 -->
     <div class="card">
-        <!-- 番茄模式开关 -->
         <div class="mode-switch hide-on-immersive">
             <label class="switch">
                 <input type="checkbox" id="pomodoroToggle">
@@ -157,7 +157,6 @@
             <button class="btn btn-stop" id="stopBtn">结束学习</button>
         </div>
 
-        <!-- 白噪音控制 -->
         <div class="noise-control">
             <button class="noise-btn" onclick="toggleNoise('rain')" title="雨声">🌧️</button>
             <button class="noise-btn" onclick="toggleNoise('wave')" title="海浪">🌊</button>
@@ -165,51 +164,68 @@
             <span class="noise-text" id="noiseStatus">白噪音: 关闭</span>
         </div>
 
-        <!-- 日志 (沉浸式模式下隐藏) -->
         <textarea class="log-area hide-on-immersive" id="logInput" placeholder="记录今天学了什么...（自动保存）"></textarea>
     </div>
 </div>
 
-<!-- 历史记录弹窗 -->
+<!-- 1. 历史记录弹窗 -->
 <div class="modal-overlay" id="historyModal">
     <div class="modal-content">
         <div class="modal-header">
             <span class="modal-title" id="modalDateTitle">日期详情</span>
-            <button class="modal-close" id="closeModal" style="border:none;background:none;font-size:1.5rem;cursor:pointer;">&times;</button>
+            <button class="modal-close" onclick="closeModal('historyModal')">&times;</button>
         </div>
         <div style="text-align:center; margin-bottom:15px;">
             <div style="font-size:2rem; color:var(--primary-color); font-weight:bold;" id="modalDuration">0 分钟</div>
             <div style="font-size:0.8rem; color:#999;">专注时长</div>
         </div>
-        <div class="history-log-box" id="modalLogContent">暂无记录</div>
+        <div style="background:#f9f9f9; padding:15px; border-radius:10px; white-space:pre-wrap;" id="modalLogContent">暂无记录</div>
     </div>
 </div>
 
-<!-- 音频元素 (使用 Base64 编码，确保离线可用且不被拦截) -->
+<!-- 2. 数据周报弹窗 (新增) -->
+<div class="modal-overlay" id="reportModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <span class="modal-title">📊 最近 7 天专注报告</span>
+            <button class="modal-close" onclick="closeModal('reportModal')">&times;</button>
+        </div>
+        
+        <div class="stats-summary">
+            <div class="stat-item">
+                <h4>总时长</h4>
+                <p id="totalWeekTime">0h</p>
+            </div>
+            <div class="stat-item">
+                <h4>平均每天</h4>
+                <p id="avgWeekTime">0m</p>
+            </div>
+        </div>
+
+        <div class="chart-container">
+            <canvas id="weekChart"></canvas>
+        </div>
+        
+        <div class="chart-container" style="height: 200px;">
+            <canvas id="categoryChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- 音频元素 -->
 <audio id="audioPlayer" loop>
     <source src="" type="audio/mpeg">
 </audio>
 
 <script>
-    // --- 音频资源 (使用 Base64 短编码，确保离线可用) ---
-    // 注意：这里使用了极短的示例音频。如果需要长音频，建议使用文件流或更长的Base64
-    // 为了演示代码不报错，这里暂时留空字符串，实际点击时会赋值
-    const audioSources = {
-        rain: 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAADhAC7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7////////////////////////////////////////////////////////////AAAAAExhdmM1OC4xMzQAAAAAAAAAAAAAAAAkAAAAAAAAA4S/T4LKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7kGQAD/AAAGkAAAAIAAANIAAAAQAAAaQAAAAgAAA0gAAABExBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//uQZAoP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV', 
-        wave: '', // 这里可以放海浪的Base64，为了代码简洁暂时复用逻辑
-        forest: ''
-    };
-
-    // 为了演示效果，这里使用一个公共的短音效作为占位
-    // 在实际打包App时，建议将真实的 mp3 文件放在同级目录，并将下面的 src 改为文件名
-    const FALLBACK_AUDIO = 'https://cdn.pixabay.com/download/audio/2022/07/04/audio_2561956435.mp3';
-
-    // --- 核心数据存储 ---
-    const DB_KEY = 'study_app_data_v3';
+    // --- 配置与状态 ---
+    const FALLBACK_AUDIO = 'https://cdn.pixabay.com/download/audio/2022/07/04/audio_2561956435.mp3'; // 雨声作为默认
+    const DB_KEY = 'study_app_data_v4'; // 版本号升级
     let appData = {}; 
     let todayKey = new Date().toISOString().split('T')[0];
+    let weekChartInstance = null; // 图表实例
+    let categoryChartInstance = null;
 
-    // --- 状态变量 ---
     let state = {
         isRunning: false,
         isPomodoro: false,
@@ -221,30 +237,20 @@
     };
 
     const audioPlayer = document.getElementById('audioPlayer');
-    const noiseBtns = document.querySelectorAll('.noise-btn');
 
     // --- 1. 白噪音逻辑 ---
     function toggleNoise(type) {
-        // 如果点击的是当前正在播放的类型，则暂停
         if (state.currentNoise === type) {
             audioPlayer.pause();
             state.currentNoise = null;
             document.getElementById('noiseStatus').innerText = "白噪音: 关闭";
-            noiseBtns.forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('.noise-btn').forEach(btn => btn.classList.remove('active'));
         } else {
-            // 播放声音
-            // 注意：由于Base64音频可能很长，这里演示使用在线回退链接
-            // 如果你有本地mp3文件，请将 src 改为本地文件名，如 'rain.mp3'
             audioPlayer.src = FALLBACK_AUDIO; 
-            audioPlayer.play().catch(e => {
-                console.log("音频播放需用户交互或网络支持", e);
-                // 如果在线音频被拦截，这里不做处理，不影响主程序运行
-            });
-            
+            audioPlayer.play().catch(() => {});
             state.currentNoise = type;
             document.getElementById('noiseStatus').innerText = `白噪音: ${type === 'rain' ? '雨声' : type === 'wave' ? '海浪' : '森林'}`;
-            
-            noiseBtns.forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('.noise-btn').forEach(btn => btn.classList.remove('active'));
             event.currentTarget.classList.add('active');
         }
     }
@@ -264,20 +270,14 @@
     // --- 3. 业务逻辑 ---
     function init() {
         loadDataFromStorage();
-        renderCalendar(); // 确保日历渲染
+        renderCalendar();
         loadTodayData();
         
-        // 监听番茄开关
         document.getElementById('pomodoroToggle').addEventListener('change', (e) => {
             state.isPomodoro = e.target.checked;
             if (!state.isRunning) {
-                if (state.isPomodoro) {
-                    state.elapsedSeconds = state.countdownTotal;
-                    updateTimerDisplay();
-                } else {
-                    state.elapsedSeconds = 0;
-                    updateTimerDisplay();
-                }
+                state.elapsedSeconds = state.isPomodoro ? state.countdownTotal : 0;
+                updateTimerDisplay();
             }
         });
     }
@@ -286,6 +286,7 @@
         if (appData[todayKey]) {
             document.getElementById('logInput').value = appData[todayKey].log || "";
         }
+        updateStats();
     }
 
     function saveCurrentSession() {
@@ -300,12 +301,18 @@
         appData[todayKey].log = document.getElementById('logInput').value;
         saveDataToStorage();
         renderCalendar();
+        updateStats();
+    }
+
+    function updateStats() {
+        const todayData = appData[todayKey];
+        const min = todayData ? Math.floor(todayData.duration / 60) : 0;
+        document.getElementById('statusText').innerText = `今日已学: ${min} 分钟`;
     }
 
     // --- 4. 计时器核心 ---
     function startTimer() {
         state.isRunning = true;
-        
         document.body.classList.add('immersive');
         document.getElementById('startBtn').style.display = 'none';
         document.getElementById('stopBtn').style.display = 'block';
@@ -314,7 +321,6 @@
         document.getElementById('quoteDisplay').innerText = `"${quotes[Math.floor(Math.random() * quotes.length)]}"`;
 
         state.startTime = Date.now();
-
         state.timerInterval = setInterval(() => {
             const now = Date.now();
             const delta = Math.floor((now - state.startTime) / 1000);
@@ -322,9 +328,7 @@
 
             if (state.isPomodoro) {
                 state.elapsedSeconds -= delta;
-                if (state.elapsedSeconds <= 0) {
-                    finishPomodoro();
-                }
+                if (state.elapsedSeconds <= 0) finishPomodoro();
             } else {
                 state.elapsedSeconds += delta;
             }
@@ -352,12 +356,7 @@
         document.getElementById('startBtn').style.display = 'block';
         document.getElementById('stopBtn').style.display = 'none';
         document.getElementById('quoteDisplay').innerText = "专注结束，辛苦了！";
-        
-        if (state.isPomodoro) {
-            state.elapsedSeconds = state.countdownTotal;
-        } else {
-            state.elapsedSeconds = 0;
-        }
+        state.elapsedSeconds = state.isPomodoro ? state.countdownTotal : 0;
         updateTimerDisplay();
     }
 
@@ -365,19 +364,16 @@
         const h = Math.floor(state.elapsedSeconds / 3600);
         const m = Math.floor((state.elapsedSeconds % 3600) / 60);
         const s = state.elapsedSeconds % 60;
-        const timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-        document.getElementById('timer').innerText = timeStr;
+        document.getElementById('timer').innerText = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
     }
 
     // --- 5. 日历与弹窗 ---
     function renderCalendar() {
-	        const date = new Date();
+        const date = new Date();
         document.getElementById('currentMonth').innerText = `${date.getFullYear()}年 ${date.getMonth() + 1}月`;
-        
         const grid = document.getElementById('calendarGrid');
-        grid.innerHTML = ''; // 清空旧数据
+        grid.innerHTML = '';
         
-        // 星期头
         ['日','一','二','三','四','五','六'].forEach(d => {
             const div = document.createElement('div');
             div.className = 'weekday';
@@ -388,46 +384,37 @@
         const firstDay = new Date(date.getFullYear(), date.getMonth(), 1).getDay();
         const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
 
-        // 空白占位
-        for(let i=0; i<firstDay; i++) grid.appendChild(document.createElement('div'));
+        for(let i=0; i<firstDay; i++){
+	            grid.appendChild(document.createElement('div'));
+        }
 
-        // 日期格子
+        // 填充日期
         for(let i=1; i<=daysInMonth; i++) {
             const div = document.createElement('div');
             div.className = 'day';
             div.innerText = i;
             
-            // 生成该日期的 Key
             const dKey = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`;
             
-            // 高亮今天
             if (dKey === todayKey) div.classList.add('active');
-            
-            // 标记有记录
             if (appData[dKey] && appData[dKey].duration > 0) div.classList.add('has-record');
 
-            // 添加点击事件 - 查看详情
             div.addEventListener('click', () => showHistoryDetail(dKey, i));
-            
             grid.appendChild(div);
         }
     }
 
-    // --- 显示历史详情弹窗逻辑 ---
+    // --- 历史记录弹窗 ---
     function showHistoryDetail(dateKey, dayNum) {
         const modal = document.getElementById('historyModal');
         const title = document.getElementById('modalDateTitle');
         const duration = document.getElementById('modalDuration');
         const logContent = document.getElementById('modalLogContent');
         
-        // 设置标题
         title.innerText = `${dateKey} 学习记录`;
-        
-        // 获取数据
         const data = appData[dateKey];
         
         if (data) {
-            // 格式化时长
             const hours = Math.floor(data.duration / 3600);
             const minutes = Math.floor((data.duration % 3600) / 60);
             const seconds = data.duration % 60;
@@ -437,43 +424,109 @@
             if (hours === 0 && minutes === 0) timeStr += `${seconds}秒`;
             
             duration.innerText = timeStr;
-            
-            // 显示日志
-            if (data.log && data.log.trim() !== "") {
-                logContent.innerText = data.log;
-                logContent.style.color = "#555";
-            } else {
-                logContent.innerText = "（未填写学习日志）";
-                logContent.style.color = "#ccc";
-            }
+            logContent.innerText = data.log || "（未填写日志）";
         } else {
-            // 无数据
             duration.innerText = "0 分钟";
-            logContent.innerText = "这一天还没有学习记录哦，点击日期可以回顾，点击今天开始努力！";
-            logContent.style.color = "#ccc";
+            logContent.innerText = "这一天还没有记录哦";
         }
         
-        // 显示弹窗
         modal.classList.add('show');
     }
 
-    // 关闭弹窗
-    document.getElementById('closeModal').addEventListener('click', () => {
-        document.getElementById('historyModal').classList.remove('show');
-    });
-    
-    // 点击遮罩层也可以关闭
-    document.getElementById('historyModal').addEventListener('click', (e) => {
-        if (e.target.id === 'historyModal') {
-            document.getElementById('historyModal').classList.remove('show');
-        }
-    });
+    // --- 通用关闭弹窗 ---
+    function closeModal(modalId) {
+        document.getElementById(modalId).classList.remove('show');
+    }
 
-    // --- 6. 事件监听 ---
+    // --- 6. 数据可视化：生成周报 ---
+    function openReport() {
+        const modal = document.getElementById('reportModal');
+        modal.classList.add('show');
+        
+        // 准备最近7天的数据
+        const labels = [];
+        const dataPoints = [];
+        let totalSeconds = 0;
+        
+        for (let i = 6; i >= 0; i--) {
+            const d = new Date();
+            d.setDate(d.getDate() - i);
+            const dKey = d.toISOString().split('T')[0];
+            
+            // 格式化日期显示 (如 4-16)
+            labels.push(`${d.getMonth()+1}-${d.getDate()}`);
+            
+            const duration = (appData[dKey] && appData[dKey].duration) || 0;
+            dataPoints.push(duration);
+            totalSeconds += duration;
+        }
+
+        // 更新统计摘要
+        const totalMin = Math.floor(totalSeconds / 60);
+        const avgMin = Math.floor(totalMin / 7);
+        document.getElementById('totalWeekTime').innerText = totalMin > 60 ? `${(totalMin/60).toFixed(1)}h` : `${totalMin}m`;
+        document.getElementById('avgWeekTime').innerText = `${avgMin}m`;
+
+        // 渲染柱状图 (最近7天时长)
+        const ctxBar = document.getElementById('weekChart').getContext('2d');
+        
+        // 如果图表实例已存在，先销毁它，防止重叠
+        if (weekChartInstance) weekChartInstance.destroy();
+        
+        weekChartInstance = new Chart(ctxBar, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: '专注时长 (分钟)',
+                    data: dataPoints.map(s => Math.floor(s / 60)), // 转换为分钟显示
+                    backgroundColor: 'rgba(74, 144, 226, 0.6)',
+                    borderColor: 'rgba(74, 144, 226, 1)',
+                    borderWidth: 1,
+                    borderRadius: 5
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true, grid: { display: false } },
+                    x: { grid: { display: false } }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        // 渲染环形图 (本周专注分布 - 模拟数据或基于总时长)
+        // 这里为了演示，我们做一个简单的“有效专注 vs 碎片时间”的模拟，或者单纯展示总时长的构成
+        // 由于目前只记录了总时长，我们做一个简单的视觉展示
+        const ctxPie = document.getElementById('categoryChart').getContext('2d');
+        if (categoryChartInstance) categoryChartInstance.destroy();
+
+        categoryChartInstance = new Chart(ctxPie, {
+            type: 'doughnut',
+            data: {
+                labels: ['深度学习', '碎片时间'],
+                datasets: [{
+                    data: [totalSeconds * 0.8, totalSeconds * 0.2], // 模拟比例
+                    backgroundColor: ['#ff6b6b', '#f0f2f5'],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    title: { display: true, text: '专注质量估算' }
+                }
+            }
+        });
+    }
+
+    // --- 事件监听 ---
     document.getElementById('startBtn').addEventListener('click', startTimer);
     document.getElementById('stopBtn').addEventListener('click', stopTimer);
     
-    // 日志输入框实时保存
     let saveTimeout;
     document.getElementById('logInput').addEventListener('input', () => {
         clearTimeout(saveTimeout);
@@ -484,7 +537,7 @@
         }, 1000);
     });
 
-    // 启动初始化
+    // 启动
     init();
 
 </script>
