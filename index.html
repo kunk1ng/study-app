@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>自律学习计时器</title>
+    <style>
+        :root {
+            --primary-color: #4a90e2;
+            --accent-color: #ff6b6b;
+            --bg-color: #f5f7fa;
+            --card-bg: #ffffff;
+            --text-color: #2c3e50;
+            --border-radius: 16px;
+            --shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            max-width: 900px;
+            width: 100%;
+        }
+
+        /* 卡片通用样式 */
+        .card {
+            background: var(--card-bg);
+            border-radius: var(--border-radius);
+            padding: 25px;
+            box-shadow: var(--shadow);
+            transition: transform 0.2s;
+        }
+
+        /* 日历样式 */
+        .calendar-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 10px;
+            text-align: center;
+        }
+
+        .weekday {
+            font-weight: bold;
+            color: var(--primary-color);
+            margin-bottom: 10px;
+        }
+
+        .day {
+            padding: 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .day:hover:not(.empty) {
+            background-color: #eef2f7;
+        }
+
+        .day.active {
+            background-color: var(--primary-color);
+            color: white;
+            font-weight: bold;
+        }
+
+        .day.has-record::after {
+            content: '';
+            display: block;
+            width: 4px;
+            height: 4px;
+            background: var(--accent-color);
+            border-radius: 50%;
+            margin: 2px auto 0;
+        }
+
+        /* 计时器样式 */
+        .timer-display {
+            font-size: 3.5rem;
+            font-weight: 200;
+            text-align: center;
+            margin: 20px 0;
+            font-variant-numeric: tabular-nums;
+            color: var(--text-color);
+        }
+
+        .quote-area {
+            min-height: 60px;
+            text-align: center;
+            font-style: italic;
+            color: #7f8c8d;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+            background: #fafafa;
+            border-radius: 8px;
+            border-left: 4px solid var(--accent-color);
+        }
+
+        .btn {
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            width: 100%;
+            font-weight: bold;
+        }
+
+        .btn-start {
+            background-color: var(--primary-color);
+            color: white;
+        }
+
+        .btn-start:hover {
+            background-color: #357abd;
+        }
+
+        .btn-stop {
+            background-color: var(--accent-color);
+            color: white;
+        }
+
+        .btn-stop:hover {
+            background-color: #ee5253;
+        }
+
+        /* 日志样式 */
+        .log-area {
+            width: 100%;
+            height: 150px;
+            padding: 15px;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            resize: none;
+            font-family: inherit;
+            box-sizing: border-box;
+            outline: none;
+        }
+
+        .log-area:focus {
+            border-color: var(--primary-color);
+            background-color: #fcfcfc;
+        }
+
+        .stats {
+            margin-top: 15px;
+            font-size: 0.9rem;
+            color: #7f8c8d;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- 左侧：日历与统计 -->
+    <div class="card">
+        <div class="calendar-header">
+            <h2 id="currentMonth">2026年 4月</h2>
+        </div>
+        <div class="calendar-grid">
+            <div class="weekday">日</div>
+            <div class="weekday">一</div>
+            <div class="weekday">二</div>
+            <div class="weekday">三</div>
+            <div class="weekday">四</div>
+            <div class="weekday">五</div>
+            <div class="weekday">六</div>
+            <!-- 日期格子由JS生成 -->
+            <div id="calendarDays" style="display: contents;"></div>
+        </div>
+        <div class="stats">
+            <span id="todayStats">今日累计: 0 分钟</span>
+            <span id="totalStats">本月累计: 0 分钟</span>
+        </div>
+    </div>
+
+    <!-- 右侧：计时与日志 -->
+    <div class="card">
+        <h3>🎯 专注计时</h3>
+        <div class="timer-display" id="timer">00:00:00</div>
+        
+        <div class="quote-area" id="quoteDisplay">
+            点击开始，开启专注之旅...
+        </div>
+
+        <button class="btn btn-start" id="startBtn">开始学习</button>
+        <button class="btn btn-stop" id="stopBtn" style="display: none;">结束学习</button>
+
+        <h3 style="margin-top: 30px;">📝 学习日志</h3>
+        <textarea class="log-area" id="logInput" placeholder="今天学了什么？记录一下..."></textarea>
+    </div>
+</div>
+
+<script>
+    // --- 数据与状态 ---
+    const state = {
+        isRunning: false,
+        startTime: 0,
+        elapsedSeconds: 0,
+        timerInterval: null,
+        todayKey: new Date().toISOString().split('T')[0], // YYYY-MM-DD
+        data: JSON.parse(localStorage.getItem('studyData')) || {}
+    };
+
+    // --- 励志语录库 ---
+    const quotes = [
+        "自律即自由。—— 康德",
+        "将来的你，一定会感谢现在拼命的自己。",
+        "不要假装很努力，因为结果不会陪你演戏。",
+        "种一棵树最好的时间是十年前，其次是现在。",
+        "看似不起眼的日复一日，会在将来的某一天，突然让你看到坚持的意义。",
+        "你背单词时，阿拉斯加的鳕鱼正跃出水面；你算数学时，太平洋彼岸的海鸥振翅掠过城市上空。",
+        "最慢的步伐不是跬步，而是徘徊；最快的脚步不是冲刺，而是坚持。",
+        "那些你独自努力的时光，终会让你变成发光的人。",
+        "星光不问赶路人，时光不负有心人。",
+        "只有极其努力，才能看起来毫不费力。"
+    ];
+
+    // --- 日历逻辑 ---
+    function renderCalendar() {
+        const date = new Date();
+        const year = date.getFullYear();
+        const month = date.getMonth();
+        
+        document.getElementById('currentMonth').innerText = `${year}年 ${month + 1}月`;
+
+        const firstDay = new Date(year, month, 1).getDay(); // 当月1号是周几
+        const daysInMonth = new Date(year, month + 1, 0).getDate(); // 当月有多少天
+
+        const calendarDays = document.getElementById('calendarDays');
+        calendarDays.innerHTML = '';
+
+        // 填充空白格子
+        for (let i = 0; i < firstDay; i++) {
+            const emptyDiv = document.createElement('div');
+            calendarDays.appendChild(emptyDiv);
+        }
+
+        // 填充日期
+        for (let i = 1; i <= daysInMonth; i++) {
+            const dayDiv = document.createElement('div');
+            dayDiv.className = 'day';
+            dayDiv.innerText = i;
+            
+            // 生成该日期的Key
+            const currentDayKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
+            
+            // 如果是今天，高亮
+            if (currentDayKey === state.todayKey) {
+                dayDiv.classList.add('active');
+            }
+            
+            // 如果有记录，显示红点
+            if (state.data[currentDayKey] && state.data[currentDayKey].duration > 0) {
+                dayDiv.classList.add('has-record');
+            }
+
+            calendarDays.appendChild(dayDiv);
+        }
+        updateStats();
+    }
+
+    // --- 计时器逻辑 ---
+    function formatTime(seconds) {
+        const h = Math.floor(seconds / 3600);
+        const m = Math.floor((seconds % 3600) / 60);
+        const s = seconds % 60;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function updateTimerDisplay() {
+        document.getElementById('timer').innerText = formatTime(state.elapsedSeconds);
+    }
+
+    function startTimer() {
+        state.isRunning = true;
+        state.startTime = Date.now();
+        
+        // 随机语录
+        const randomQuote = quotes[Math.floor(Math.random() * quotes.length)];
+        document.getElementById('quoteDisplay').innerText = `"${randomQuote}"`;
+        
+        // UI 切换
+        document.getElementById('startBtn').style.display = 'none';
+        document.getElementById('stopBtn').style.display = 'block';
+        document.getElementById('timer').style.color = '#4a90e2';
+
+        // 启动计时循环
+        state.timerInterval = setInterval(() => {
+            const now = Date.now();
+            const delta = Math.floor((now - state.startTime) / 1000);
+            state.elapsedSeconds += delta;
+            state.startTime = now; // 重置起始时间，防止漂移
+            updateTimerDisplay();
+        }, 1000);
+    }
+
+    function stopTimer() {
+        state.isRunning = false;
+        clearInterval(state.timerInterval);
+        
+        // 保存数据
+        saveData();
+        
+        // UI 切换
+        document.getElementById('startBtn').style.display = 'block';
+        document.getElementById('stopBtn').style.display = 'none';
+        document.getElementById('timer').style.color = '#2c3e50';
+        document.getElementById('quoteDisplay').innerText = "今日专注已结束，辛苦了！";
+        
+        renderCalendar(); // 刷新日历红点
+    }
+
+    // --- 数据持久化 ---
+    function saveData() {
+        const logContent = document.getElementById('logInput').value;
+        
+        if (!state.data[state.todayKey]) {
+            state.data[state.todayKey] = { duration: 0, log: "" };
+        }
+        
+        // 累加时长
+        state.data[state.todayKey].duration += state.elapsedSeconds;
+        // 保存日志
+        state.data[state.todayKey].log = logContent;
+        
+        // 写入本地存储
+        localStorage.setItem('studyData', JSON.stringify(state.data));
+        
+        // 重置计时器数值
+        state.elapsedSeconds = 0;
+        updateTimerDisplay();
+        updateStats();
+    }
+
+    function loadData() {
+        // 加载今天的日志
+        if (state.data[state.todayKey]) {
+            document.getElementById('logInput').value = state.data[state.todayKey].log || "";
+            // 注意：这里不加载时长到计时器显示，而是作为历史记录，计时器从0开始
+        }
+        renderCalendar();
+    }
+
+    function updateStats() {
+        const todayData = state.data[state.todayKey];
+        const todayMin = todayData ? Math.floor(todayData.duration / 60) : 0;
+        
+        // 计算本月总时长
+        let monthTotal = 0;
+        const currentMonthStr = state.todayKey.substring(0, 7); // YYYY-MM
+        Object.keys(state.data).forEach(key => {
+            if (key.startsWith(currentMonthStr)) {
+                monthTotal += state.data[key].duration;
+            }
+        });
+        const monthMin = Math.floor(monthTotal / 60);
+
+        document.getElementById('todayStats').innerText = `今日累计: ${todayMin} 分钟`;
+        document.getElementById('totalStats').innerText = `本月累计: ${monthMin} 分钟`;
+    }
+
+    // --- 事件监听 ---
+    document.getElementById('startBtn').addEventListener('click', startTimer);
+    document.getElementById('stopBtn').addEventListener('click', stopTimer);
+    
+    // 日志输入框失去焦点时自动保存（不结束计时，只保存文字）
+    document.getElementById('logInput').addEventListener('blur', () => {
+        if (state.data[state.todayKey]) {
+            state.data[state.todayKey].log = document.getElementById('logInput').value;
+            localStorage.setItem('studyData', JSON.stringify(state.data));
+        }
+    });
+
+    // 初始化
+    loadData();
+
+</script>
+
+</body>
+</html>
